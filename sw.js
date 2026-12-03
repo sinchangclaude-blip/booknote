@@ -3,7 +3,7 @@
  * - 글꼴·CDN 라이브러리: cache-first(오프라인에서도 글꼴 유지)
  * - Google Books·Apps Script 등 API 응답: 가로채지 않음(캐시 안 함)
  */
-const VERSION = 'sr-v1.3.1'; // index.html CONFIG.VERSION 과 같이 올리기
+const VERSION = 'sr-v1.4.0'; // index.html CONFIG.VERSION 과 같이 올리기
 const NET_TIMEOUT_MS = 3500; // 학교 와이파이가 느릴 때 이 시간이 지나면 캐시로
 const SHELL = VERSION + '-shell';
 const RUNTIME = VERSION + '-cdn';

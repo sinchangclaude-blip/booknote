@@ -353,7 +353,7 @@ const CONFIG = {
   },
   AREAS: ['공통', '국어', '도덕', '사회', '역사', '수학', '과학', '기술·가정', '정보', '영어', '음악', '미술', '체육', '진로'],
   EMOTIONS: ['감동', '재미', '슬픔', '놀라움', '위로', '생각이 많아짐', '어려움', '설렘'],
-  VERSION: '1.3.1'                // sw.js 의 VERSION 과 함께 올려 주세요
+  VERSION: '1.4.0'                // sw.js 의 VERSION 과 함께 올려 주세요
 };
 const L = window.SRLabel;
 const semCfg = { sem1Start: CONFIG.SEM1_START, sem2Start: CONFIG.SEM2_START };
@@ -799,12 +799,14 @@ ROUTES.onboard = function () {
     v.innerHTML = `<div class="ob"><div class="row"><div class="grow"></div><button class="btn ghost sm" data-act="ob-skip">건너뛰기</button></div>
       <div class="slide"><svg class="ill" viewBox="0 0 180 180" aria-hidden="true">${svg}</svg><h2>${t}</h2><p class="muted">${d}</p></div>
       <div class="dots">${[0, 1, 2].map((i) => `<i class="${i === ob.step ? 'on' : ''}"></i>`).join('')}</div>
-      <button class="btn primary block" data-act="ob-next">${ob.step === 2 ? '시작하기' : '다음'}</button></div>`;
+      <button class="btn primary block" data-act="ob-next">${ob.step === 2 ? '시작하기' : '다음'}</button>
+      <button class="btn ghost block" data-act="ob-guest" style="margin-top:8px">로그인 없이 둘러보기</button></div>`;
     return;
   }
   if (ob.step === 3) {
     const F = ob.form || {}; const rec = ob.mode === 'recover';
     v.innerHTML = `<div class="ob" style="justify-content:flex-start"><h2 class="serif" style="margin:6px 0 2px">반가워요!</h2><p class="muted small" style="margin:0">학적 정보는 이 기기와 선생님의 구글시트에만 저장됩니다.</p>
+      ${ob.upgrade ? '<div class="okbox" style="margin-top:10px">둘러보며 남긴 책·기록·글똥은 그대로 이어져요.</div>' : ''}
       <div class="seg" style="margin-top:14px" role="tablist" aria-label="시작 방법"><button role="tab" aria-selected="${!rec}" data-act="ob-mode" data-k="new">처음 시작해요</button><button role="tab" aria-selected="${rec}" data-act="ob-mode" data-k="recover">이전 기록 이어가기</button></div>
       ${rec ? '<p class="small muted" style="margin:8px 0 0">새 휴대폰이거나 앱을 다시 설치했나요? <b>올해</b> 학년·반·번호와 이름, 전에 쓰던 PIN을 입력하면 같은 학생으로 이어져요(선생님 서버 연결 필요).</p>' : ''}
       <form id="obForm" novalidate>
@@ -820,6 +822,7 @@ ROUTES.onboard = function () {
         <div class="card" style="margin-top:16px"><b class="small">개인정보 안내</b><p class="small muted" style="margin:6px 0 0">신창독서노트는 학년·반·번호·이름과 독서 기록을 이 기기에 저장하고, 내가 '제출'을 누를 때만 담당 선생님의 구글시트로 보냅니다. 학교 독서교육과 학교생활기록부 작성 외의 목적으로 쓰지 않으며, 친구에게 공개되지 않습니다. 언제든 '내 정보'에서 기기 데이터를 지울 수 있어요.</p>
           <label class="check"><input type="checkbox" name="consent" ${F.consent ? 'checked' : ''} required><span>위 내용을 읽었고 동의합니다. <b>(필수)</b></span></label></div>
         <button class="btn primary block" style="margin-top:16px" type="submit">다음</button>
+        ${rec ? '' : `<button type="button" class="btn ghost block" style="margin-top:8px" data-act="${ob.upgrade ? 'ob-done' : 'ob-guest'}">${ob.upgrade ? '나중에 할게요 (계속 둘러보기)' : '로그인 없이 둘러보기'}</button>`}
       </form></div>`;
     ob.roster = null;
     wireClassPicker($('#obForm'), rosterLookup);
@@ -871,6 +874,24 @@ ACTIONS['ob-back'] = () => { ob.step = 3; ROUTES.onboard(); };
 ACTIONS['ob-mode'] = (el) => { const f = $('#obForm'); if (f) { const d = new FormData(f); ob.form = Object.assign(ob.form || {}, { grade: +d.get('grade') || '', class: +d.get('class') || '', number: +d.get('number') || '', name: d.get('name') || '', nickname: d.get('nickname') || '' }); } ob.mode = el.dataset.k; ob.step = 3; ROUTES.onboard(); };
 ACTIONS['ob-force-new'] = (el) => { ob.forceNew = true; ACTIONS['ob-confirm']($('[data-act="ob-confirm"]')); };
 ACTIONS['ob-to-install'] = () => { ob.step = 4; ROUTES.onboard(); };
+/* --- 게스트(로그인 없이 둘러보기): 기록은 이 기기에만, 제출·서버 기능은 학생 등록 뒤에 --- */
+const isGuest = () => !!(profile && profile.guest);
+ACTIONS['ob-guest'] = () => {
+  profile = { guest: true, studentId: '', studentKey: 'guest', grade: '', class: '', number: '', name: '게스트', nickname: '', pinHash: '', pinV: 2,
+    monthlyGoal: 2, schoolYear: schoolYearNow(), deviceId: deviceId(), consentAt: '' };
+  ls.set('sr_profile', profile); ob = { step: 0 }; ACTIONS['ob-done']();
+  toast('둘러보기 모드예요. 기록은 이 기기에만 저장돼요.', 3500);
+};
+ACTIONS['guest-register'] = () => { closeSheet(); ob = { step: 3, mode: 'new', upgrade: true, form: {} }; $('#tabbar').classList.add('hidden'); ROUTES.onboard(); window.scrollTo(0, 0); };
+function guestGate(what) {
+  if (!isGuest()) return false;
+  openSheet(`<h2 id="sheetTitle">학생 등록이 필요해요</h2><p class="small">${esc(what)}은(는) 학년·반·번호를 등록한 학생만 쓸 수 있어요. 지금까지 둘러보며 남긴 기록은 그대로 이어져요.</p>
+    <button class="btn primary block" data-act="guest-register">학생 등록하기</button><button class="btn block" style="margin-top:8px" data-act="close-sheet">계속 둘러보기</button>`);
+  return true;
+}
+function guestBannerHtml() {
+  return isGuest() ? `<div class="card" style="margin-top:14px;border:1.5px dashed var(--coral)"><b class="small">게스트로 둘러보는 중</b><p class="small muted" style="margin:6px 0 10px">책 추가·기록·글똥·인증 카드는 그대로 써 볼 수 있어요. 기록은 이 기기에만 저장되고, 선생님께 제출하려면 학생 등록이 필요해요.</p><button class="btn primary sm" data-act="guest-register">학생 등록하기</button></div>` : '';
+}
 const SERVER_ERR = { NEED_RECOVERY_CODE: '올해 명렬표가 아직 없어서 복구 코드가 필요해요. 담임 선생님께 6자리 복구 코드를 받아 입력하세요.', BAD_CODE: '복구 코드가 맞지 않거나 만료되었어요. 선생님께 다시 받아 주세요.', NOT_YET: '학년은 새 학년도(3월)부터 바꿀 수 있어요.', NEED_PROFILE_UPDATE: '새 학년도 학년·반·번호를 먼저 확인해 주세요.', TAKEN: '이미 등록된 학년·반·번호예요. 전에 이 앱을 쓰던 학생이면 "이전 기록 이어가기"를 선택하세요.', ROSTER_MISMATCH: '명렬표의 이름과 달라요. 학년·반·번호를 다시 확인하고, 계속 안 되면 선생님께 문의하세요.', NOT_IN_ROSTER: '올해 명렬표에 없는 학년·반·번호예요. 선생님께 문의하세요.', NOT_FOUND: '일치하는 기록을 찾지 못했어요. 학적·이름·PIN을 확인하거나 선생님께 문의하세요.', PIN_MISMATCH: 'PIN이 맞지 않아요. 잊었다면 선생님께 초기화를 요청하세요.', LOCKED: '실패가 여러 번 반복되어 잠시 잠겼어요. 30분 뒤 다시 시도하거나 선생님께 문의하세요.', RATE_LIMIT: '요청이 너무 많아요. 잠시 후 다시 시도하세요.', SUBMIT_CLOSED: '선생님이 제출을 마감했어요.', BUSY: '서버가 바빠요. 잠시 후 다시 시도하세요.' };
 const serverMsg = (j) => (j && (SERVER_ERR[j.error] || j.message || j.error)) || '서버에 연결하지 못했어요.';
 ACTIONS['ob-confirm'] = async (btn) => {
@@ -1010,7 +1031,7 @@ function wireGeuldongCard(after) {
   };
 }
 async function bestGeuldong() {
-  if (!API.ready() || !navigator.onLine || !profile) return [];
+  if (!API.ready() || !navigator.onLine || !profile || isGuest()) return [];
   const c = JSON.parse(sessionStorage.getItem('sr_best') || 'null');
   if (c && Date.now() - c.at < 30 * 60e3) return c.items;
   try { const j = await API.get({ action: 'bestGeuldong', grade: profile.grade, class: profile.class }, 8000); const items = (j && j.ok && j.items) || []; sessionStorage.setItem('sr_best', JSON.stringify({ at: Date.now(), items })); return items; } catch (e) { return []; }
@@ -1054,9 +1075,9 @@ ROUTES.home = async function () {
   const lastBadge = earned().slice(-1)[0];
   const lb = lastBadge && BADGES.find((x) => x[0] === lastBadge.badgeId);
   $('#view').innerHTML = `
-    <div class="hello"><div class="grow"><p class="small muted" style="margin:0">${esc(CONFIG.SCHOOL)} ${profile.grade}학년</p><h2>${esc(profile.name)}님,<br>오늘도 한 페이지</h2></div>
+    <div class="hello"><div class="grow"><p class="small muted" style="margin:0">${esc(CONFIG.SCHOOL)} ${isGuest() ? '· 둘러보기' : profile.grade + '학년'}</p><h2>${esc(profile.name)}님,<br>오늘도 한 페이지</h2></div>
       <div class="ring" role="img" aria-label="이번 달 ${s.doneMonth}권 읽음, 목표 ${s.goal}권">${ringSvg(s.doneMonth, s.goal)}<div class="lbl"><span><b>${s.doneMonth}/${s.goal}</b>이번 달</span></div></div></div>
-    ${safetyBannersHtml()}
+    ${guestBannerHtml()}${safetyBannersHtml()}
     <div style="margin-top:18px">${geuldongCardHtml()}</div>
     <div id="bestWrap"></div>
     <div class="section-title">${esc((REC && REC.title) || '이달의 추천 도서')}<span class="sub">${esc(REC ? REC.month.replace('-', '년 ') + '월' : '')}</span></div>
@@ -1676,7 +1697,7 @@ async function renderCard(cv, b, r, opt) {
     drawLogo(ctx, 80, 78, 52, T);
     ctx.fillStyle = T.fg; ctx.font = `700 40px ${SERIF}`; ctx.fillText('신창독서노트', 148, 118);
     ctx.textAlign = 'right'; ctx.fillStyle = T.sub; ctx.font = `500 26px ${SANS}`;
-    ctx.fillText(opt.showGrade && profile ? `신창여중 ${profile.grade}학년` : 'SINCHANG READING NOTE', W - 80, 114); ctx.textAlign = 'left';
+    ctx.fillText(opt.showGrade && profile && !isGuest() ? `신창여중 ${profile.grade}학년` : 'SINCHANG READING NOTE', W - 80, 114); ctx.textAlign = 'left';
     const coverAt = (x, y, w, h) => {
       ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.28)'; ctx.shadowBlur = 34; ctx.shadowOffsetX = 8; ctx.shadowOffsetY = 16; ctx.fillStyle = T.panel; ctx.fillRect(x, y, w, h); ctx.restore();
       if (img) { const sc = Math.max(w / img.width, h / img.height); const iw = img.width * sc, ih = img.height * sc; ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); ctx.drawImage(img, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih); ctx.restore(); }
@@ -1780,6 +1801,7 @@ let lastSubmit = null;
 function blobToDataUrl(blob) { return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(blob); }); }
 ROUTES.submit = function () {
   setTop('제출하기', { back: true });
+  if (isGuest()) { $('#view').innerHTML = `<div class="empty">${ICON.send}<p><b>둘러보기 모드예요</b><br>선생님께 제출하려면 학년·반·번호를 등록해 주세요.<br>지금까지 남긴 기록은 그대로 이어져요.</p><button class="btn primary" data-act="guest-register">학생 등록하기</button></div>`; return; }
   if (needsNewYear()) { $('#view').innerHTML = `<div class="empty">${ICON.send}<p><b>새 학년도예요!</b><br>학년·반·번호를 확인해야 제출할 수 있어요.<br>기록 쓰기는 지금도 할 수 있어요.</p><button class="btn primary" data-act="nav" data-h="#newyear">학적 확인하기</button></div>`; return; }
   const done = Data.doneBooks().sort((a, b) => Data.doneDate(b).localeCompare(Data.doneDate(a)));
   const gdTodo = Data.geuldong.filter((g) => g.submitStatus !== 'submitted');
@@ -1815,7 +1837,7 @@ async function checkPinInput(pin) {
   if (await pinHashOf(pin) !== profile.pinHash) { toast('PIN이 맞지 않아요.'); return false; }
   return true;
 }
-ACTIONS['do-submit'] = async (btn) => {
+ACTIONS['do-submit'] = async (btn) => { if (guestGate('제출')) return;
   if (!(await checkPinInput($('#subPin').value))) return;
   if (!navigator.onLine) { ls.set('sr_submitPending', true); toast('오프라인이에요. 제출 대기로 표시했고, 연결되면 알려 드릴게요.'); return render(); }
   const ids = $$('#subList input:checked').map((x) => x.dataset.id);
@@ -1847,7 +1869,7 @@ ACTIONS['do-submit'] = async (btn) => {
   lastSubmit = res; render();
 };
 /* --- 새 학년도 학적 확인(명시적 갱신) --- */
-function needsNewYear() { return !!profile && +(profile.schoolYear || 0) < schoolYearNow(); }
+function needsNewYear() { return !!profile && !profile.guest && +(profile.schoolYear || 0) < schoolYearNow(); }
 ROUTES.newyear = function () {
   setTop('새 학년도 학적 확인', { back: false });
   $('#tabbar').classList.add('hidden');
@@ -1905,8 +1927,10 @@ ROUTES.me = function () {
   const perMonth = months.map((m) => Data.doneBooks().filter((b) => Data.doneDate(b).slice(0, 7) === m).length);
   const maxM = Math.max(1, ...perMonth);
   const gEntries = Object.entries(s.genres).sort((a, b) => b[1] - a[1]); const maxG = Math.max(1, ...gEntries.map((x) => x[1]));
-  $('#view').innerHTML = `<div class="card row"><div class="grow"><b class="serif" style="font-size:1.2rem">${esc(profile.name)}</b> <span class="muted small">${esc(seatLabel(profile.grade, profile.class, profile.number))}</span>
-      <div class="tiny muted">베스트 글똥 표시 이름: ${esc(L.displayNameOf(profile, schoolCfg()))}</div></div><button class="btn sm" data-act="edit-profile">수정</button></div>
+  $('#view').innerHTML = (isGuest() ? `<div class="card row" style="border:1.5px dashed var(--coral)"><div class="grow"><b class="serif" style="font-size:1.2rem">게스트</b> <span class="muted small">둘러보기 모드</span>
+      <div class="tiny muted">기록은 이 기기에만 저장돼요. 제출·피드백은 학생 등록 뒤에 쓸 수 있어요.</div></div><button class="btn primary sm" data-act="guest-register">학생 등록</button></div>`
+    : `<div class="card row"><div class="grow"><b class="serif" style="font-size:1.2rem">${esc(profile.name)}</b> <span class="muted small">${esc(seatLabel(profile.grade, profile.class, profile.number))}</span>
+      <div class="tiny muted">베스트 글똥 표시 이름: ${esc(L.displayNameOf(profile, schoolCfg()))}</div></div><button class="btn sm" data-act="edit-profile">수정</button></div>`) + `
     <div class="card" style="margin-top:12px"><b class="small">한 달 독서 목표</b><div class="chips" style="margin-top:8px" id="goalPick">${[1, 2, 3, 4, 5, 6].map((n) => `<button class="chip" aria-pressed="${n === s.goal}" data-n="${n}">${n}권</button>`).join('')}</div></div>
     <div class="menu card" style="margin-top:12px">
       <a href="#preview">${ICON.check} 생기부 표기 미리보기</a><a href="#submit">${ICON.send} 선생님께 제출하기</a>
@@ -1928,7 +1952,7 @@ ROUTES.me = function () {
   $('#restoreIn').addEventListener('change', restoreBackup);
 };
 ACTIONS['install-guide'] = () => openSheet(`<h2 id="sheetTitle">홈 화면에 앱 추가</h2>${installGuideHtml()}`);
-ACTIONS['edit-profile'] = () => {
+ACTIONS['edit-profile'] = () => { if (guestGate('학적 수정')) return;
   openSheet(`<h2 id="sheetTitle">학적 정보 수정</h2><p class="small muted">학년이 올라가면 여기서 바꿔 주세요. 같은 학생으로 이어지고, 지난 기록과 제출 상태는 그대로예요.</p>
     <form id="pfForm">${classPickerHtml(profile.grade, profile.class, profile.number)}
     <div id="pfHint"></div>
@@ -1962,7 +1986,7 @@ ACTIONS['edit-profile'] = () => {
     ls.set('sr_profile', profile); closeSheet(); toast('저장했어요.'); render();
   });
 };
-ACTIONS['pin-change'] = () => {
+ACTIONS['pin-change'] = () => { if (guestGate('PIN 변경')) return;
   openSheet(`<h2 id="sheetTitle">PIN 변경</h2><form id="pinForm"><label class="field"><span>현재 PIN</span><input class="input" name="o" type="password" inputmode="numeric" maxlength="4"></label>
     <div class="grid2"><label class="field"><span>새 PIN</span><input class="input" name="n" type="password" inputmode="numeric" maxlength="4"></label><label class="field"><span>새 PIN 확인</span><input class="input" name="n2" type="password" inputmode="numeric" maxlength="4"></label></div>
     <p class="tiny muted">제출한 적이 있으면 선생님 서버의 PIN도 함께 바뀌어요(인터넷 필요).</p><button class="btn primary block">변경</button></form>`);
@@ -1979,7 +2003,7 @@ ACTIONS['pin-change'] = () => {
     profile.pinHash = newHash; ls.set('sr_profile', profile); closeSheet(); toast('PIN을 바꿨어요.');
   });
 };
-ACTIONS['pin-sync'] = () => {
+ACTIONS['pin-sync'] = () => { if (guestGate('PIN 적용')) return;
   if (!API.ready() || !profile.studentId) return toast('서버에 등록된 뒤에 쓸 수 있어요.');
   openSheet(`<h2 id="sheetTitle">초기화된 PIN 적용</h2><p class="small muted">선생님께 받은 새 PIN을 입력하면 서버에서 확인한 뒤 이 기기에도 적용해요.</p><form id="pinSync" class="row"><input class="input grow" name="pin" type="password" inputmode="numeric" maxlength="4" aria-label="새 PIN"><button class="btn primary">적용</button></form>`);
   $('#pinSync').addEventListener('submit', async (e) => {
@@ -1994,7 +2018,7 @@ function pinSheet(title, desc, onPin) {
   openSheet(`<h2 id="sheetTitle">${esc(title)}</h2><p class="small muted">${desc}</p><form id="pinAsk" class="row"><input class="input grow" name="pin" type="password" inputmode="numeric" maxlength="4" placeholder="PIN 4자리" aria-label="PIN"><button class="btn primary">확인</button></form><div id="pinOut" style="margin-top:12px"></div>`);
   $('#pinAsk').addEventListener('submit', async (e) => { e.preventDefault(); const pin = new FormData(e.target).get('pin'); if (!(await checkPinInput(pin))) return; await onPin(); });
 }
-ACTIONS.feedback = () => {
+ACTIONS.feedback = () => { if (guestGate('선생님 피드백 확인')) return;
   if (!API.ready()) return toast('선생님이 아직 서버를 연결하지 않았어요.');
   if (!profile.studentId) return toast('먼저 한 번 제출해야 피드백을 받을 수 있어요.');
   const fb = ls.get('sr_feedback', {});
@@ -2013,7 +2037,7 @@ ACTIONS.feedback = () => {
   $('#pinOut').innerHTML = list.map(([id, v]) => { const b = Data.book(id); return `<div class="feedback" style="margin-top:8px"><b class="small">${esc(b ? b.recordLabel : v.recordLabel)}</b><p style="margin:4px 0 0">${esc(v.memo)}</p></div>`; }).join('');
 };
 /** 내 제출 기록 복구: 서버에서 제출했던 기록·글똥을 받아 기기에 없는 것만 추가 */
-ACTIONS['pull-records'] = () => {
+ACTIONS['pull-records'] = () => { if (guestGate('제출 기록 복구')) return;
   if (!API.ready()) return toast('선생님 서버가 연결되어 있어야 해요.');
   if (!profile.studentId) return toast('서버에 등록된 학생만 복구할 수 있어요. "이전 기록 이어가기"로 먼저 연결하세요.');
   pinSheet('내 제출 기록 복구', '선생님께 제출했던 기록을 이 기기로 다시 받아요. 이미 기기에 있는 책은 건너뛰어요(사진은 복구되지 않아요).', async () => {
